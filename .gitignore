@@ -1,0 +1,6 @@
+build/
+*.o
+*.elf
+*.map
+app/build/
+app/*.keystore

@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; overflow:hidden; background:#05070f;
+    font-family:-apple-system,"Noto Sans SC",sans-serif; color:#dfe9ff; }
+  #app { display:flex; flex-direction:column; height:100%; }
+
+  #hud { padding:10px 14px 4px; display:flex; justify-content:space-between; align-items:flex-start; }
+  #pos { font-family:ui-monospace,monospace; font-size:25px; font-weight:700; color:#4fd1ff;
+         text-shadow:0 0 12px rgba(79,209,255,.55); letter-spacing:1px; }
+  #state { font-size:11px; color:#7f93b5; margin-top:4px; }
+  #dotState { display:inline-block; width:8px; height:8px; border-radius:4px;
+              background:#ff5470; margin-right:6px; vertical-align:1px;
+              box-shadow:0 0 8px rgba(255,84,112,.9); }
+  #dotState.ok { background:#31e08f; box-shadow:0 0 8px rgba(49,224,143,.9); }
+  #dotState.run { background:#ffc53d; box-shadow:0 0 10px rgba(255,197,61,.95); }
+
+  #hudBtns { display:flex; gap:6px; }
+  #logBtn, #reBtn { font-size:11px; color:#7f9cc4; padding:5px 9px;
+            border:1px solid #1b2b45; border-radius:10px; background:#0b1322; }
+  #reBtn { color:#8fe3b0; border-color:#1c4a34; }
+
+  #mapWrap { flex:1; position:relative; margin:2px 10px 6px; border-radius:16px; overflow:hidden;
+             background:radial-gradient(circle at 50% 45%,#0d1730 0%,#070b16 70%);
+             border:1px solid #16233d; box-shadow:inset 0 0 40px rgba(0,80,160,.25); }
+  canvas { width:100%; height:100%; display:block; }
+
+  #pad { padding:4px 10px 12px; }
+  .row { display:flex; gap:8px; margin-bottom:7px; }
+  .btn { flex:1; height:46px; border-radius:13px; border:1px solid #1e3557;
+         background:linear-gradient(180deg,#12203a,#0b1526); color:#cfe3ff;
+         font-size:13px; display:flex; align-items:center; justify-content:center;
+         box-shadow:0 2px 10px rgba(0,0,0,.5), inset 0 1px 0 rgba(120,180,255,.12); }
+  .btn:active { transform:scale(.97); }
+  .btn.primary { border-color:#1f6feb; color:#bfe0ff;
+                 background:linear-gradient(180deg,#14325e,#0d1e38);
+                 box-shadow:0 0 16px rgba(31,111,235,.35); }
+  .btn.danger { border-color:#7d2136; color:#ffd7de;
+                background:linear-gradient(180deg,#3a1420,#240c15); }
+  .btn.wide { flex:2; }
+  .btn.disabled { opacity:.35; }
+
+  #modes { display:flex; gap:7px; margin-bottom:7px; }
+  .chip { flex:1; text-align:center; padding:9px 0; border-radius:12px; font-size:13px;
+          border:1px solid #1b2b45; background:#0c1526; color:#8ea6c8; }
+  .chip.active { border-color:#2f7bff; color:#d8ecff;
+                 background:linear-gradient(180deg,#153563,#0d1e38);
+                 box-shadow:0 0 14px rgba(47,123,255,.45); }
+
+  #stick { width:112px; height:112px; border-radius:56px; position:relative; flex:none;
+           border:1px solid #1e3557; background:radial-gradient(circle,#0d1830 0%,#080e1c 70%);
+           touch-action:none; }
+  #knob { position:absolute; left:50%; top:50%; width:46px; height:46px; border-radius:23px;
+          margin:-23px 0 0 -23px; background:linear-gradient(180deg,#2f7bff,#17419c);
+          box-shadow:0 0 18px rgba(47,123,255,.7); }
+  #padLeft { display:flex; gap:12px; align-items:center; }
+  #padBtns { flex:1; display:flex; flex-direction:column; gap:7px; }
+
+  #logBox { height:0; overflow:hidden; background:#04060c; border-top:1px solid #142138;
+            transition:height .18s; }
+  #logBox.open { height:118px; }
+  #log { height:118px; overflow:auto; padding:6px 10px; font:10.5px ui-monospace,monospace;
+         color:#6f89ad; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div>
+      <div id="pos">X --   Y --</div>
+      <div id="state"><span id="dotState"></span><span id="stateText">未连接</span></div>
+    </div>
+    <div style="text-align:right">
+      <div style="font-size:10px;color:#456;margin-bottom:3px">v1.0.1</div>
+      <div id="hudBtns"><div id="reBtn">重连</div><div id="logBtn">日志</div></div>
+    </div>
+  </div>
+
+  <div id="mapWrap"><canvas id="cv"></canvas></div>
+
+  <div id="pad">
+    <div class="row">
+      <div id="padLeft">
+        <div id="stick"><div id="knob"></div></div>
+        <div id="padBtns">
+          <div class="row" style="margin:0">
+            <div class="btn primary" data-cmd="home x">回零 X</div>
+            <div class="btn primary" data-cmd="home y">回零 Y</div>
+          </div>
+          <div class="row" style="margin:0">
+            <div class="btn" data-cmd="pos">读位置</div>
+            <div class="btn" data-cmd="zero">清零</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="btn" data-cmd="ellipse 160 100">椭圆 2:1</div>
+      <div class="btn" data-cmd="rndbez 1 100">贝塞尔</div>
+    </div>
+
+    <div id="modes">
+      <div class="chip active" data-mode="pts">随机点</div>
+      <div class="chip" data-mode="cir">随机圆</div>
+      <div class="chip" data-mode="sq">随机方</div>
+      <div class="chip" data-mode="mix">混合</div>
+    </div>
+
+    <div class="row">
+      <div class="btn primary wide" id="startBtn">▶ 开始</div>
+      <div class="btn danger" id="stopBtn">■ 停止</div>
+    </div>
+  </div>
+
+  <div id="logBox"><div id="log"></div></div>
+</div>
+
+<script>
+var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+var posEl = document.getElementById('pos');
+var stateText = document.getElementById('stateText');
+var dotState = document.getElementById('dotState');
+var logEl = document.getElementById('log');
+var logBox = document.getElementById('logBox');
+var startBtn = document.getElementById('startBtn');
+var stopBtn = document.getElementById('stopBtn');
+
+var pos = { x: 0, y: 0, has: false };
+var trail = [];
+var acc = '';
+var W = 240, H = 180;
+
+var MODES = {
+  pts: { cmd: 'rndpts 0 100', name: '随机点' },
+  cir: { cmd: 'rndcir 0 100', name: '随机圆' },
+  sq:  { cmd: 'rndsq 0 100',  name: '随机方' },
+  mix: { cmd: 'stress 0',     name: '混合' }
+};
+var mode = 'pts';
+var running = false;
+
+// ---------- 绘制 ----------
+function resize() {
+  var r = document.getElementById('mapWrap').getBoundingClientRect();
+  var dpr = window.devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr;
+  cv.style.width = r.width + 'px'; cv.style.height = r.height + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+window.addEventListener('resize', resize);
+
+function scale() {
+  var r = document.getElementById('mapWrap').getBoundingClientRect();
+  var pad = 16;
+  var s = Math.min((r.width - pad * 2) / W, (r.height - pad * 2) / H);
+  return { s: s, ox: (r.width - W * s) / 2, oy: (r.height - H * s) / 2 };
+}
+function toPx(x, y) {
+  var k = scale();
+  return { px: k.ox + x * k.s, py: k.oy + (H - y) * k.s };
+}
+function draw() {
+  var r = document.getElementById('mapWrap').getBoundingClientRect();
+  ctx.clearRect(0, 0, r.width, r.height);
+  var k = scale();
+  ctx.strokeStyle = '#1d3a63'; ctx.lineWidth = 1;
+  ctx.strokeRect(k.ox, k.oy, W * k.s, H * k.s);
+  ctx.strokeStyle = 'rgba(40,80,140,.32)';
+  ctx.beginPath();
+  for (var x = 0; x <= W; x += 40) { ctx.moveTo(k.ox + x * k.s, k.oy); ctx.lineTo(k.ox + x * k.s, k.oy + H * k.s); }
+  for (var y = 0; y <= H; y += 30) { ctx.moveTo(k.ox, k.oy + y * k.s); ctx.lineTo(k.ox + W * k.s, k.oy + y * k.s); }
+  ctx.stroke();
+  if (trail.length > 1) {
+    ctx.strokeStyle = 'rgba(79,209,255,.45)'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (var i = 0; i < trail.length; i++) {
+      var p = toPx(trail[i].x, trail[i].y);
+      if (i === 0) ctx.moveTo(p.px, p.py); else ctx.lineTo(p.px, p.py);
+    }
+    ctx.stroke();
+  }
+  if (pos.has) {
+    var q = toPx(pos.x, pos.y);
+    var g = ctx.createRadialGradient(q.px, q.py, 0, q.px, q.py, 20);
+    g.addColorStop(0, 'rgba(79,209,255,.85)');
+    g.addColorStop(1, 'rgba(79,209,255,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q.px, q.py, 20, 0, 7); ctx.fill();
+    ctx.fillStyle = '#eaf7ff'; ctx.beginPath(); ctx.arc(q.px, q.py, 4.2, 0, 7); ctx.fill();
+  }
+}
+
+// ---------- 通信 ----------
+function send(cmd) {
+  logEl.textContent += '> ' + cmd + '\n';
+  logEl.scrollTop = logEl.scrollHeight;
+  try { XY.send(cmd); } catch (e) { }
+}
+
+function render() {
+  document.querySelectorAll('.chip').forEach(function (c) {
+    c.classList.toggle('active', c.dataset.mode === mode);
+  });
+  startBtn.classList.toggle('disabled', running);
+  stopBtn.classList.toggle('disabled', !running);
+}
+
+document.querySelectorAll('[data-cmd]').forEach(function (el) {
+  el.addEventListener('click', function () { send(el.dataset.cmd); });
+});
+
+document.querySelectorAll('.chip').forEach(function (c) {
+  c.addEventListener('click', function () {
+    if (running) return;              /* 运行中不允许切换模式 */
+    mode = c.dataset.mode;
+    render();
+  });
+});
+
+startBtn.addEventListener('click', function () {
+  if (running) return;
+  running = true;
+  render();
+  send(MODES[mode].cmd);
+});
+
+stopBtn.addEventListener('click', function () {
+  if (!running) return;
+  send('stop');
+  running = false;
+  render();
+});
+
+document.getElementById('logBtn').addEventListener('click', function () {
+  logBox.classList.toggle('open');
+  setTimeout(resize, 200);
+});
+
+document.getElementById('reBtn').addEventListener('click', function () {
+  try { XY.send('__restart__'); } catch (e) { }
+  logEl.textContent += '[重连 B-Link]\n';
+  setTimeout(function () { try { XY.send('__open__'); } catch (e) { } }, 8000);
+});
+
+function parsePos(txt) {
+  var m = txt.match(/X\s*(-?[0-9.]+)\s*mm\s*Y\s*(-?[0-9.]+)\s*mm/);
+  if (!m) return;
+  pos.x = parseFloat(m[1]); pos.y = parseFloat(m[2]); pos.has = true;
+  posEl.textContent = 'X ' + m[1] + '   Y ' + m[2] + ' mm';
+  trail.push({ x: pos.x, y: pos.y });
+  if (trail.length > 400) trail.shift();
+  draw();
+}
+
+function tick() {
+  var out = '';
+  try { out = XY.poll() || ''; } catch (e) { }
+  if (out) {
+    logEl.textContent += out;
+    if (logEl.textContent.length > 20000) logEl.textContent = logEl.textContent.slice(-10000);
+    logEl.scrollTop = logEl.scrollHeight;
+    acc = (acc + out).slice(-800);
+    parsePos(acc);
+
+    /* 演示自己结束（如出错/被 STOP 打断）时复位按钮 */
+    if (running && (out.indexOf('ABORT') >= 0 || out.indexOf('ERR ENABLE') >= 0)) {
+      running = false; render();
+    }
+  }
+  try {
+    var st = JSON.parse(XY.status() || '{}');
+    var ok = !!st.connected;
+    if (!ok) {
+      dotState.className = '';
+      stateText.textContent = 'B-Link 未连接 · 点右上角“重连”';
+    } else if (running) {
+      dotState.className = 'run';
+      stateText.textContent = '运行中 · ' + MODES[mode].name;
+    } else {
+      dotState.className = 'ok';
+      stateText.textContent = 'B-Link 已连接 · 待机';
+    }
+  } catch (e) { }
+  setTimeout(tick, 250);
+}
+
+// ---------- 摇杆 ----------
+(function () {
+  var stick = document.getElementById('stick'), knob = document.getElementById('knob');
+  var active = false, cx = 0, cy = 0, dx = 0, dy = 0;
+  function setKnob(x, y) { knob.style.transform = 'translate(' + x + 'px,' + y + 'px)'; }
+  stick.addEventListener('touchstart', function (e) {
+    var r = stick.getBoundingClientRect();
+    cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+    active = true; move(e.touches[0]); e.preventDefault();
+  }, { passive: false });
+  stick.addEventListener('touchmove', function (e) {
+    if (!active) return; move(e.touches[0]); e.preventDefault();
+  }, { passive: false });
+  stick.addEventListener('touchend', function () {
+    active = false; setKnob(0, 0);
+    if (Math.abs(dx) + Math.abs(dy) > 6) {
+      var nx = pos.has ? pos.x : 0, ny = pos.has ? pos.y : 0;
+      var tx = Math.max(0, Math.min(240, nx + dx / 30 * 20));
+      var ty = Math.max(0, Math.min(180, ny - dy / 30 * 20));
+      send('move ' + tx.toFixed(1) + ' ' + ty.toFixed(1) + ' 60');
+    }
+    dx = dy = 0;
+  });
+  function move(t) {
+    dx = t.clientX - cx; dy = t.clientY - cy;
+    var len = Math.hypot(dx, dy), max = 32;
+    if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+    setKnob(dx, dy);
+  }
+})();
+
+render();
+try { XY.send('__open__'); } catch (e) { }
+resize();
+tick();
+</script>
+</body>
+</html>
